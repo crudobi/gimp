@@ -501,7 +501,16 @@ gimp_display_shell_canvas_tool_events (GtkWidget        *canvas,
                        (GTK_IS_EDITABLE (focus) ||
                         GTK_IS_TEXT_VIEW (focus) ||
                         gtk_widget_get_ancestor (focus, GIMP_TYPE_CANVAS))))
-                  gtk_widget_grab_focus (canvas);
+                  {
+                    gtk_widget_grab_focus (canvas);
+
+                    /*  Remember that this enter just regained focus,
+                     *  so the first button-1 press on the gray
+                     *  padding after it can be swallowed as
+                     *  focus-only (see the BUTTON_PRESS case below).
+                     */
+                    shell->focus_grabbed_on_enter = TRUE;
+                  }
               }
           }
 
@@ -525,6 +534,11 @@ gimp_display_shell_canvas_tool_events (GtkWidget        *canvas,
         /*  ignore leave notify while we have a grab  */
         if (shell->grab_seat)
           return TRUE;
+
+        /*  The pointer left without clicking, so a later padding
+         *  click is a fresh one and must start the tool.
+         */
+        shell->focus_grabbed_on_enter = FALSE;
 
         gimp_display_shell_proximity_out (shell);
 
@@ -579,6 +593,8 @@ gimp_display_shell_canvas_tool_events (GtkWidget        *canvas,
             if (shell->grab_seat)
               return TRUE;
 
+            shell->focus_grabbed_on_enter = FALSE;
+
             /*  release modifier keys when the canvas loses the focus  */
             gimp_display_shell_update_focus (shell, FALSE,
                                              &image_coords, 0);
@@ -591,6 +607,7 @@ gimp_display_shell_canvas_tool_events (GtkWidget        *canvas,
         GdkEventButton  *bevent = (GdkEventButton *) event;
         GdkModifierType  button_state;
         gboolean         had_focus;
+        gboolean         refocused;
 
         /*  ignore new mouse events  */
         if (gimp->busy                                     ||
@@ -622,6 +639,13 @@ gimp_display_shell_canvas_tool_events (GtkWidget        *canvas,
         if (! had_focus)
           gtk_widget_grab_focus (canvas);
 
+        /*  Consume the hover-refocus flag: the next button press
+         *  after a pointer-enter focus grab is the one that may be
+         *  swallowed as focus-only below.
+         */
+        refocused = shell->focus_grabbed_on_enter;
+        shell->focus_grabbed_on_enter = FALSE;
+
         /*  if the toplevel window didn't have focus, the above
          *  gtk_widget_grab_focus() didn't set the canvas' HAS_FOCUS
          *  flags, and didn't trigger a FOCUS_IN, but the tool needs
@@ -636,12 +660,16 @@ gimp_display_shell_canvas_tool_events (GtkWidget        *canvas,
 
         /*  A click that only returns focus to the canvas should
          *  not also start a tool stroke.  If the canvas was
-         *  unfocused and the click landed on the gray padding
+         *  unfocused when the click landed on the gray padding
          *  around the image, focus the canvas and swallow the
-         *  click; a second click, or a click while the canvas
-         *  is already focused, starts the tool exactly as before.
+         *  click.  The same applies to the first click after the
+         *  pointer-enter grab just regained focus: the hover
+         *  already focused the canvas, so without this the click
+         *  would still start a stroke.  A second click, or a click
+         *  while the canvas was already focused before the hover,
+         *  starts the tool exactly as before.
          */
-        if (bevent->button == 1 && ! had_focus &&
+        if (bevent->button == 1 && (! had_focus || refocused) &&
             (image_coords.x < 0 || image_coords.y < 0 ||
              image_coords.x >= gimp_image_get_width (image) ||
              image_coords.y >= gimp_image_get_height (image)))

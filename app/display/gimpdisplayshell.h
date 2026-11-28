@@ -196,6 +196,13 @@ struct _GimpDisplayShell
   GdkDevice         *grab_pointer;
   GdkDevice         *grab_pointer_source;
 
+  /*  set when the pointer-enter focus grab (see
+   *  gimpdisplayshell-tool-events.c) just regained focus, so the
+   *  next button-1 press on the gray padding can be swallowed as
+   *  focus-only instead of starting a tool stroke
+   */
+  gboolean           focus_grabbed_on_enter;
+
   /*  the state of gimp_display_shell_zoom_gesture_*() */
   gdouble            last_zoom_scale;
   gboolean           zoom_gesture_active;
