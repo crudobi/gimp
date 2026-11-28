@@ -479,6 +479,32 @@ gimp_display_shell_canvas_tool_events (GtkWidget        *canvas,
         if (shell->grab_seat)
           return TRUE;
 
+        /*  Focus the canvas when the pointer enters it, so that
+         *  canvas shortcuts (Space to pan, arrows, Tab) work again
+         *  after using a dock, without needing a click first.
+         *  Never steal focus from a text widget or from the
+         *  on-canvas text editor, and don't grab focus while a
+         *  display is still being drawn (see #11957) or while
+         *  this window is not the active one.
+         */
+        if (! gtk_widget_has_focus (canvas) &&
+            gimp_displays_accept_focus_events (gimp))
+          {
+            GtkWidget *toplevel = gtk_widget_get_toplevel (canvas);
+
+            if (GTK_IS_WINDOW (toplevel) &&
+                gtk_window_is_active (GTK_WINDOW (toplevel)))
+              {
+                GtkWidget *focus = gtk_window_get_focus (GTK_WINDOW (toplevel));
+
+                if (! (focus &&
+                       (GTK_IS_EDITABLE (focus) ||
+                        GTK_IS_TEXT_VIEW (focus) ||
+                        gtk_widget_get_ancestor (focus, GIMP_TYPE_CANVAS))))
+                  gtk_widget_grab_focus (canvas);
+              }
+          }
+
         gimp_display_shell_proximity_in (shell);
         update_sw_cursor = TRUE;
 
@@ -564,6 +590,7 @@ gimp_display_shell_canvas_tool_events (GtkWidget        *canvas,
       {
         GdkEventButton  *bevent = (GdkEventButton *) event;
         GdkModifierType  button_state;
+        gboolean         had_focus;
 
         /*  ignore new mouse events  */
         if (gimp->busy                                     ||
@@ -590,7 +617,9 @@ gimp_display_shell_canvas_tool_events (GtkWidget        *canvas,
          *  canvas immediately, therefore we do this before logging
          *  the BUTTON_PRESS.
          */
-        if (! gtk_widget_has_focus (canvas))
+        had_focus = gtk_widget_has_focus (canvas);
+
+        if (! had_focus)
           gtk_widget_grab_focus (canvas);
 
         /*  if the toplevel window didn't have focus, the above
@@ -604,6 +633,21 @@ gimp_display_shell_canvas_tool_events (GtkWidget        *canvas,
         gimp_display_shell_update_cursor (shell, &display_coords,
                                           &image_coords, state & ~button_state,
                                           FALSE);
+
+        /*  A click that only returns focus to the canvas should
+         *  not also start a tool stroke.  If the canvas was
+         *  unfocused and the click landed on the gray padding
+         *  around the image, focus the canvas and swallow the
+         *  click; a second click, or a click while the canvas
+         *  is already focused, starts the tool exactly as before.
+         */
+        if (bevent->button == 1 && ! had_focus &&
+            (image_coords.x < 0 || image_coords.y < 0 ||
+             image_coords.x >= gimp_image_get_width (image) ||
+             image_coords.y >= gimp_image_get_height (image)))
+          {
+            return TRUE;
+          }
 
         if (bevent->button == 1)
           {
