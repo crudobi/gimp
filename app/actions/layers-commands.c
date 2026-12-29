@@ -655,6 +655,134 @@ layers_new_group_cmd_callback (GimpAction *action,
 
 }
 
+/* Compare two layers by stack position, topmost first: walk the
+ * ancestor chains from the root down, comparing sibling indices.
+ * An ancestor sorts before its descendants.
+ */
+static gint
+layers_group_selected_compare (gconstpointer a,
+                               gconstpointer b)
+{
+  GList *chain_a = NULL;
+  GList *chain_b = NULL;
+  GList *iter_a;
+  GList *iter_b;
+  GimpLayer *layer;
+  gint result = 0;
+
+  for (layer = (GimpLayer *) a; layer;
+       layer = gimp_layer_get_parent (layer))
+    chain_a = g_list_prepend (chain_a, layer);
+  for (layer = (GimpLayer *) b; layer;
+       layer = gimp_layer_get_parent (layer))
+    chain_b = g_list_prepend (chain_b, layer);
+
+  for (iter_a = chain_a, iter_b = chain_b;
+       iter_a && iter_b && result == 0;
+       iter_a = iter_a->next, iter_b = iter_b->next)
+    {
+      gint index_a = gimp_item_get_index (iter_a->data);
+      gint index_b = gimp_item_get_index (iter_b->data);
+
+      if (index_a != index_b)
+        result = index_a < index_b ? -1 : 1;
+    }
+
+  if (result == 0)
+    {
+      if (iter_a)
+        result = 1;
+      else if (iter_b)
+        result = -1;
+    }
+
+  g_list_free (chain_a);
+  g_list_free (chain_b);
+
+  return result;
+}
+
+void
+layers_group_selected_cmd_callback (GimpAction *action,
+                                    GVariant   *value,
+                                    gpointer    data)
+{
+  GimpImage *image;
+  GList     *layers;
+  GList     *group_layers = NULL;
+  GList     *selected;
+  GList     *iter;
+  GList     *iter2;
+  GimpLayer *group;
+  GimpLayer *anchor;
+  gint       index;
+
+  return_if_no_layers (image, layers, data);
+
+  layers = g_list_copy (layers);
+
+  /* Collect the layers to move into the new group.  A layer which is
+   * a descendant of another selected layer travels with its ancestor,
+   * so it is not moved separately.  The floating selection cannot be
+   * grouped.
+   */
+  for (iter = layers; iter; iter = iter->next)
+    {
+      gboolean skip = FALSE;
+
+      if (gimp_layer_is_floating_sel (iter->data))
+        skip = TRUE;
+
+      for (iter2 = layers; iter2 && ! skip; iter2 = iter2->next)
+        {
+          if (iter2->data != iter->data &&
+              gimp_viewable_is_ancestor (iter2->data, iter->data))
+            skip = TRUE;
+        }
+
+      if (! skip)
+        group_layers = g_list_prepend (group_layers, iter->data);
+    }
+
+  g_list_free (layers);
+
+  if (! group_layers)
+    return;
+
+  /* Stack order, topmost first, so the group can be created at the
+   * topmost selected layer's position and the layers keep their
+   * relative order inside it.
+   */
+  group_layers = g_list_sort (group_layers,
+                              layers_group_selected_compare);
+  anchor = group_layers->data;
+
+  gimp_image_undo_group_start (image,
+                               GIMP_UNDO_GROUP_LAYER_ADD,
+                               _("Group Layers"));
+
+  group = gimp_group_layer_new (image);
+  gimp_image_add_layer (image, group,
+                        gimp_layer_get_parent (anchor),
+                        gimp_item_get_index (GIMP_ITEM (anchor)),
+                        TRUE);
+
+  index = 0;
+  for (iter = group_layers; iter; iter = iter->next)
+    {
+      gimp_image_reorder_item (image, iter->data, GIMP_ITEM (group),
+                               index++, TRUE, _("Group Layers"));
+    }
+
+  selected = g_list_prepend (NULL, group);
+  gimp_image_set_selected_layers (image, selected);
+  g_list_free (selected);
+  g_list_free (group_layers);
+
+  gimp_image_undo_group_end (image);
+  gimp_image_flush (image);
+}
+
 void
 layers_select_cmd_callback (GimpAction *action,
                             GVariant   *value,

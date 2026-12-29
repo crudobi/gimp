@@ -100,6 +100,12 @@ static const GimpActionEntry layers_actions[] =
     layers_new_group_cmd_callback,
     GIMP_HELP_LAYER_NEW },
 
+  { "layers-group-selected", GIMP_ICON_FOLDER_NEW,
+    NC_("layers-action", "_Group Selected Layers"), NULL, { NULL },
+    NC_("layers-action", "Group the selected layers into a new layer group"),
+    layers_group_selected_cmd_callback,
+    GIMP_HELP_LAYER_NEW },
+
   { "layers-duplicate", GIMP_ICON_OBJECT_DUPLICATE,
     NC_("layers-action", "D_uplicate Layers"), NULL, { "<primary><shift>D", NULL },
     NC_("layers-action",
@@ -1037,6 +1043,7 @@ layers_actions_update (GimpActionGroup *group,
   SET_SENSITIVE ("layers-new-last-values",  image);
   SET_SENSITIVE ("layers-new-from-visible", image);
   SET_SENSITIVE ("layers-new-group",        image && !indexed && !fs);
+  SET_SENSITIVE ("layers-group-selected",   n_selected_layers > 0 && !fs && !ac);
   SET_SENSITIVE ("layers-duplicate",        n_selected_layers > 0 && !fs && !ac);
   SET_SENSITIVE ("layers-delete",           n_selected_layers > 0 && !ac);
 

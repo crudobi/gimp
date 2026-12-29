@@ -425,6 +425,7 @@
         <item><attribute name="action">app.layers-new</attribute></item>
         <item><attribute name="action">app.layers-new-from-visible</attribute></item>
         <item><attribute name="action">app.layers-new-group</attribute></item>
+        <item><attribute name="action">app.layers-group-selected</attribute></item>
         <item><attribute name="action">app.layers-duplicate</attribute></item>
         <item><attribute name="action">app.layers-anchor</attribute></item>
         <item><attribute name="action">app.layers-merge-down</attribute></item>
