@@ -281,11 +281,16 @@ gimp_rectangle_select_tool_button_press (GimpTool            *tool,
                                         GIMP_TOOL_RECTANGLE_CREATING);
     }
 
-  /* if the shift or ctrl keys are down, we don't want to adjust, we
-   * want to create a new rectangle, regardless of pointer loc
+  /* if the shift, ctrl or alt keys are down, we don't want to adjust,
+   * we want to create a new rectangle, regardless of pointer loc.
+   * Alt is Subtract (Photoshop alignment), so Alt+drag starting
+   * inside the existing rectangle must create, not grab the widget
+   * for moving -- without MOD1 here, Alt-subtract-inside was a no-op
+   * while Ctrl-inside and Shift+Alt-inside worked.
    */
   if (state & (gimp_get_extend_selection_mask () |
-               gimp_get_modify_selection_mask ()))
+               gimp_get_modify_selection_mask () |
+               GDK_MOD1_MASK))
     {
       gimp_tool_rectangle_set_function (GIMP_TOOL_RECTANGLE (private->widget),
                                         GIMP_TOOL_RECTANGLE_CREATING);
@@ -420,9 +425,10 @@ gimp_rectangle_select_tool_cursor_update (GimpTool         *tool,
   gimp_tool_control_set_cursor          (tool->control, cursor);
   gimp_tool_control_set_cursor_modifier (tool->control, modifier);
 
-  /* override the previous if shift or ctrl are down */
+  /* override the previous if shift, ctrl or alt are down */
   if (state & (gimp_get_extend_selection_mask () |
-               gimp_get_modify_selection_mask ()))
+               gimp_get_modify_selection_mask () |
+               GDK_MOD1_MASK))
     {
       gimp_tool_control_set_cursor (tool->control,
                                     GIMP_CURSOR_CROSSHAIR_SMALL);
